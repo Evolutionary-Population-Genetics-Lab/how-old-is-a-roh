@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+# Simulation output is written outside the repository
+out/
+*.trees
+*.vcf
+*.vcf.gz
+# deCODE maps (no declared licence) and the maps built from them
+mapas/

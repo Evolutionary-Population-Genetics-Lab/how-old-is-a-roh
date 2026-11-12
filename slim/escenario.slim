@@ -1,0 +1,105 @@
+// Single model for the six scenarios (3 × 2 design): population size × inbreeding.
+// Whole chromosome 1 (248.5 Mb), neutral, Wright-Fisher, pedigree recorded, no mutations (added afterwards).
+// The ancestral population (N0, recapitated with msprime) changes at generation 0 to N1 individuals:
+//   N1 = N0 → large population; N1 = 1,000 → moderate drift; N1 = 100 → extreme drift (founder).
+// Monogamous couples (v2, 08/11/2026): in each generation individuals form stable couples and each offspring comes from a
+// couple (the first parent drawn Wright-Fisher; the second, its spouse). This yields true full sibs and first
+// cousins (in WF with free mating almost all "cousins" are half cousins, F = 1/32 instead of 1/16).
+// Systematic inbreeding: a fraction C of the couples (from generation 3 on, when grandparents are recorded) is
+// formed between first cousins (one parent of each are full sibs; no parent in common).
+// C = 0 → random couples (in small populations there are already cousins by chance).
+// Each offspring carries tagL0 = T if its parents are first cousins and tagL1 = T if they are half cousins; both are written to LOG.
+// Parameters (-d): N1, C, GENS, NS, SEED, OUT, LOG and, optionally, MAPA (tsv with fin and cM_Mb_promedio; otherwise 1 cM/Mb).
+initialize() {
+    if (!exists("N1")) defineConstant("N1", 1000);
+    if (!exists("C")) defineConstant("C", 0.0);
+    if (!exists("GENS")) defineConstant("GENS", 31);
+    if (!exists("NS")) defineConstant("NS", 100);
+    if (!exists("SEED")) defineConstant("SEED", 1);
+    if (!exists("OUT")) defineConstant("OUT", "escenario.trees");
+    if (!exists("LOG")) defineConstant("LOG", "primos_individuos.tsv");
+    setSeed(SEED);
+    initializeSLiMOptions(keepPedigrees=T);
+    initializeTreeSeq();
+    initializeMutationRate(0);
+    initializeMutationType("m1", 0.5, "f", 0.0);
+    initializeGenomicElementType("g1", m1, 1.0);
+    initializeGenomicElement(g1, 0, 248499999);
+    if (exists("MAPA")) {
+        lin = readFile(MAPA); lin = lin[1:(size(lin) - 1)];
+        fin = sapply(lin, "asInteger(strsplit(applyValue, '\t')[1]);");
+        tasa = sapply(lin, "asFloat(strsplit(applyValue, '\t')[4]);") * 1e-8;
+        initializeRecombinationRate(tasa, fin);
+    } else initializeRecombinationRate(1e-8);
+}
+function (logical)primos(object<Individual>$ a, object<Individual> b) {
+    // are a and each element of b first cousins? (one parent of each are full sibs; no parent in common)
+    ga = a.pedigreeGrandparentIDs; pa = a.pedigreeParentIDs;
+    GB = matrix(b.pedigreeGrandparentIDs, nrow=4); PB = matrix(b.pedigreeParentIDs, nrow=2);
+    r = rep(F, size(b));
+    for (x in c(0, 2)) for (y in c(0, 2)) {
+        if (ga[x] < 0 | ga[x] == ga[x + 1]) next;
+        r = r | ((GB[y, ] == ga[x]) & (GB[y + 1, ] == ga[x + 1])) | ((GB[y, ] == ga[x + 1]) & (GB[y + 1, ] == ga[x]));
+    }
+    sp = (PB[0, ] == pa[0]) | (PB[0, ] == pa[1]) | (PB[1, ] == pa[0]) | (PB[1, ] == pa[1]);
+    return drop(r & !sp);
+}
+function (logical)medioprimos(object<Individual>$ a, object<Individual>$ b) {
+    // they share some grandparent, no parent, and are not full first cousins
+    ga = a.pedigreeGrandparentIDs; gb = b.pedigreeGrandparentIDs;
+    if (any(ga < 0) | any(gb < 0)) return F;
+    if (any(match(a.pedigreeParentIDs, b.pedigreeParentIDs) >= 0)) return F;
+    return any(match(ga, gb) >= 0) & !primos(a, b);
+}
+function (void)emparejar(void) {
+    // forms the couples of the current generation; tag = index of the spouse in p1.individuals (stable order within the tick)
+    inds = p1.individuals; n = size(inds);
+    libre = rep(T, n);
+    if (C > 0 & sim.cycle >= 3) {
+        objetivo = asInteger(round(C * n / 2)); hechas = 0;
+        for (i in sample(0:(n - 1), n)) {
+            if (hechas >= objetivo) break;
+            if (!libre[i]) next;
+            cand = which(libre); cand = cand[cand != i];
+            if (size(cand) == 0) break;
+            ok = primos(inds[i], inds[cand]);
+            if (sum(ok) == 0) next;
+            j = sample(cand[ok], 1);
+            inds[i].tag = j; inds[j].tag = i; libre[i] = F; libre[j] = F; hechas = hechas + 1;
+        }
+        defineGlobal("PAREJAS_PRIMOS", hechas / (n / 2));
+    }
+    resto = sample(which(libre), sum(libre));
+    m = size(resto) - size(resto) % 2;
+    if (m > 0) {
+        h = 0:(asInteger(m / 2) - 1); a = resto[2 * h]; b = resto[2 * h + 1];
+        inds[a].tag = b; inds[b].tag = a;
+    }
+    if (size(resto) % 2) { k = resto[size(resto) - 1]; inds[k].tag = sample(setDifference(0:(n - 1), k), 1); }
+}
+1 early() {
+    sim.addSubpop("p1", N1);
+    p1.individuals.tagL0 = F; p1.individuals.tagL1 = F;
+    writeFile(LOG, "tick\tpedigree_id\tpadres_primos\tpadres_medioprimos");
+    defineGlobal("PAREJAS_PRIMOS", 0.0);
+}
+1: early() {
+    emparejar();
+}
+mateChoice(p1) {
+    return sourceSubpop.individuals[individual.tag];
+}
+modifyChild(p1) {
+    child.tagL0 = (sim.cycle >= 3) ? primos(parent1, parent2) else F;
+    child.tagL1 = (sim.cycle >= 3) ? medioprimos(parent1, parent2) else F;
+    return T;
+}
+1: late() {
+    s = sample(p1.individuals, min(NS, p1.individualCount));
+    sim.treeSeqRememberIndividuals(s);
+    writeFile(LOG, paste(sim.cycle + "\t" + s.pedigreeID + "\t" + asInteger(s.tagL0) + "\t" + asInteger(s.tagL1), sep="\n"), append=T);
+    if (C > 0 & sim.cycle >= 3) catn("tick " + sim.cycle + ": parejas de primos buscadas = " + PAREJAS_PRIMOS + "; offspring of first cousins = " + mean(asFloat(p1.individuals.tagL0)) + "; of half cousins = " + mean(asFloat(p1.individuals.tagL1)));
+}
+GENS late() {
+    sim.treeSeqOutput(OUT);
+}

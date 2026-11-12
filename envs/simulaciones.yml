@@ -1,0 +1,25 @@
+name: simulaciones
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  - slim
+  - msprime
+  - tskit
+  - pyslim
+  - stdpopsim
+  - demes
+  - demesdraw
+  - tszip
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib
+  - seaborn
+  - jupyterlab
+  - plink
+  - plink2
+  - bcftools
+  - htslib
+  - pip

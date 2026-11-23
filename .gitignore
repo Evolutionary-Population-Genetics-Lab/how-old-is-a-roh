@@ -5,5 +5,8 @@ out/
 *.trees
 *.vcf
 *.vcf.gz
-# deCODE maps (no declared licence) and the maps built from them
-mapas/
+# deCODE maps (no declared licence) and the maps built from them; the mask is kept
+mapas/*
+!mapas/mask_grch38.tsv
+# analysis output
+results/

@@ -8,7 +8,7 @@
 Simulation code for the article
 
 > **How old is a run of homozygosity? Drift, consanguinity and the limits of dating by length**
-> Francisco C. Ceballos, Jorge García Calleja and Elena Bosch
+> Francisco C. Ceballos, Jorge Garcia-Calleja and Elena Bosch
 > Institut de Biologia Evolutiva (CSIC-Universitat Pompeu Fabra), Barcelona. *Manuscript in preparation.*
 
 A run of homozygosity (ROH) is a stretch of the genome where an individual's two copies descend from the same
@@ -26,6 +26,7 @@ under different population sizes and levels of consanguinity.
 - [Scenarios](#scenarios)
 - [Running the simulations](#running-the-simulations)
 - [Output](#output)
+- [Analysis](#analysis)
 - [Citation](#citation)
 - [Licence](#licence)
 
@@ -42,10 +43,12 @@ flowchart LR
 
 **Forward simulation (SLiM).** A neutral Wright-Fisher population with the pedigree recorded. In each generation
 individuals form stable monogamous couples, and each offspring comes from a couple, so the population contains true
-full sibs and full first cousins. From generation 3 on, a fraction $C$ of couples is formed between full first
-cousins; with $C = 0$ couples are random, and cousin marriages occur only by chance. At generation 0 an ancestral
-population of $N_0$ = 10,000 changes to $N_1$ individuals and is followed for 31 generations. One hundred individuals
-are sampled in each generation.
+full sibs and full first cousins. $N_1$ founders drawn from an ancestral population of $N_0$ = 10,000 produce
+generation 0, and the population is followed up to generation 30 (generations 0 to 30). From generation 1 on (SLiM
+tick 3, the first generation whose grandparents are all recorded), a fraction $C$ of couples is formed between full
+first cousins; with $C = 0$ couples are random, and cousin marriages occur only by chance. One hundred individuals are
+sampled in each generation. In the bottleneck-and-growth scenarios the size changes every generation (file
+`slim/sizes_bottleneck_growth.txt`) and the population is followed up to generation 34.
 
 **Recombination.** Sex-averaged deCODE map in 1 Mb windows (Halldorsson et al. 2019, as distributed by Palsson et al.
 2025). Two genome versions are simulated: chromosome 1 alone (248.5 Mb) and the 22 autosomes (2.87 Gb, 3,465 cM).
@@ -70,10 +73,14 @@ subset of sites with frequency 0.05–0.95 in the sample and at least 5 kb apart
 | [`slim/escenario_genoma.slim`](slim/escenario_genoma.slim) | Same model for the 22 autosomes; writes one tree sequence per chromosome |
 | [`src/construir_mapas.py`](src/construir_mapas.py) | Builds the recombination maps read by SLiM and msprime from the deCODE maps |
 | [`src/procesar_trees.py`](src/procesar_trees.py) | Recapitates, extracts the true ROH and, for chromosome 1, adds mutations and writes VCF files |
+| [`slim/sizes_bottleneck_growth.txt`](slim/sizes_bottleneck_growth.txt) | Size of each generation (0 to 34) in the bottleneck-and-growth scenarios |
+| [`mapas/mask_grch38.tsv`](mapas/mask_grch38.tsv) | Masked regions: centromeres, heterochromatin and short arms of the acrocentrics (UCSC cytoBand, GRCh38) |
+| [`src/mask.py`](src/mask.py) … [`src/bottleneck_growth.py`](src/bottleneck_growth.py) | Analyses behind the numbers of the article (see [Analysis](#analysis)) |
+| [`src/theory.py`](src/theory.py) | Pedigree chain and drift-only coalescent: distribution of the age $T$, expected number of ROH per length class, age given length |
 | [`envs/simulaciones.yml`](envs/simulaciones.yml) | Conda environment; exact versions in [`envs/simulaciones.versiones.tsv`](envs/simulaciones.versiones.tsv) |
 
-File names, parameter names and some output column labels are in Spanish. They will be renamed before the
-repository is made public.
+The simulation files (SLiM models, `construir_mapas.py`, `procesar_trees.py`) keep some Spanish file names,
+parameter names and output column labels; the analysis scripts are in English.
 
 ## Installation
 
@@ -130,6 +137,7 @@ large population. Each scenario has six replicates.
 | Extreme drift (founder event) | 100 | 0 |
 | Extreme drift with consanguinity | 100 | 0.20 |
 | Gradient of consanguinity | 10,000 | 0.05, 0.10, 0.25, 0.40 |
+| Bottleneck and growth (10,000 → 500 → 50,000) | size per generation | 0 and 0.20 |
 
 Replicate *r* uses seed *r* in SLiM, in the recapitation and in the mutations, so every run can be repeated exactly.
 
@@ -147,6 +155,7 @@ SLiM takes its parameters with `-d`:
 | `OUT` | Output tree sequence (chromosome 1) or folder (whole genome) | |
 | `LOG` | Table of cousin marriages | |
 | `MAPA` / `MAPAS` | Map of chromosome 1 / folder with the 22 maps | |
+| `TAMANOS` | Optional file with the size of each generation, one line per generation | `slim/sizes_bottleneck_growth.txt`, with `N1=10000` (founders) and `GENS=35` |
 
 `procesar_trees.py` takes `INPUT.trees OUTPUT_DIR N0 SEED MAP`.
 
@@ -205,13 +214,50 @@ Columns of `verdad_ibd.tsv`:
 
 | Column | Meaning |
 |---|---|
-| `gen` | Generation of the individual (0 = founders) |
+| `gen` | Generation of the individual (0 = children of the founders) |
 | `ind` | Individual (`g{generation}_i{index}`) |
 | `left`, `right` | Start and end of the segment (bp) |
 | `cM` | Genetic length |
 | `mrca` | Node of the common ancestor in `completo.trees` |
 | `t_mrca` | Age $T$ of the common ancestor, in generations before the individual |
 | `t_mrca_abs` | Age of the common ancestor, in generations before the end of the simulation |
+
+## Analysis
+
+The scripts in `src/` reproduce the numbers of the article from the whole-genome simulations. They need the maps in
+`mapas/autosomas` (see [Recombination maps](#recombination-maps)) and use the mask in `mapas/mask_grch38.tsv`.
+Each whole-genome output folder must be named `<scenario>_s<replicate>`, with these scenario names:
+
+| Scenario in the article | Folder name | $N_1$ | $C$ |
+|---|---|---:|---:|
+| 1 | `large` | 10,000 | 0 |
+| 2 | `large_consang` | 10,000 | 0.20 |
+| 3 | `moderate` | 1,000 | 0 |
+| 5 | `moderate_consang` | 1,000 | 0.20 |
+| 4 | `founder` | 100 | 0 |
+| 6 | `founder_consang` | 100 | 0.20 |
+| Gradient | `large_c05`, `large_c10`, `large_c25`, `large_c40` | 10,000 | 0.05 to 0.40 |
+| 7 | `bottleneck` | size per generation | 0 |
+| 8 | `bottleneck_consang` | size per generation | 0.20 |
+
+For `validate_theory.py`, each folder also needs `parameters.tsv` (two tab-separated columns: `name`, `N0`, `N1`
+and `C`) and the standard output of SLiM saved as `slim.log`, from which the fraction of cousin couples actually
+formed in each generation is read.
+
+Run from the repository root, in this order. Outputs go to `results/` (set `RESULTS` to change it).
+
+| Step | Script | Input | Output | Reproduces |
+|---|---|---|---|---|
+| 1 | `extract_truth_tables.py results/truth_tables DIR...` (`GENS=10,20,30,34` for scenarios 7 and 8) | Whole-genome folders | `segments.tsv.gz`, `F_by_chromosome.tsv.gz`, `F_by_age.tsv` per simulation | Input of steps 4 to 7 |
+| 2 | `validate_theory.py results/theory/<scenario>_s<r> DIR` (one call per simulation) | One whole-genome folder | `number.tsv`, `age.tsv`, `age_by_length.tsv` | Simulation against the pedigree chain and drift-only theory (Figures 4 to 6) |
+| 3 | `genome_versus_chromosome.py results/genome_vs_chromosome DIR...` | Whole-genome folders | `genome_versus_chromosome.tsv` per simulation | Genome versus chromosome (Figure 7) |
+| 4 | `ringbauer_filter.py` | Step 1 | `results/tables/ringbauer_filter.tsv` | Supplementary Table S3 and the filter numbers of the Discussion |
+| 5 | `fit_population_size.py` | Step 1 | `results/tables/population_size_fit*.tsv` | Population size fitted to ROH of 4–20 cM, with and without the filter (Discussion, Supplementary Table S3) |
+| 6 | `bootstrap_intervals.py` | Steps 2 and 3 | `results/tables/bootstrap_intervals.tsv`, `agreement_theory.tsv` | Bootstrap intervals of the ratios between scenarios and agreement with the chain (Results) |
+| 7 | `bottleneck_growth.py` | Step 1 (scenarios 7 and 8) | `results/tables/bottleneck_*.tsv` | Scenarios 7 and 8 (Results, Supplementary Table S4) |
+
+`mask.py` and `theory.py` are modules used by the other scripts. The detection of ROH from the VCF files is not
+included; the methods and parameters are given in Supplementary Text S1 and Table S1 of the article.
 
 ## Citation
 

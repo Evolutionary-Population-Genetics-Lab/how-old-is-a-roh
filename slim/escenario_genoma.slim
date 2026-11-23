@@ -11,13 +11,14 @@
 // C = 0 → random couples (in small populations there are already cousins by chance).
 // Each offspring carries tagL0 = T if its parents are first cousins and tagL1 = T if they are half cousins; both are written to LOG.
 
-// Parameters (-d): N1, C, GENS, NS, SEED, OUT (directory: one chromosome_k.trees per chromosome), LOG, MAPAS (directory
+// Parameters (-d): N1, C, GENS, NS, SEED, TAMANOS (optional size trajectory), OUT (directory: one chromosome_k.trees per chromosome), LOG, MAPAS (directory
 // with chr1.tsv ... chr22.tsv and longitudes.tsv).
 initialize() {
     if (!exists("N1")) defineConstant("N1", 1000);
     if (!exists("C")) defineConstant("C", 0.0);
     if (!exists("GENS")) defineConstant("GENS", 31);
     if (!exists("NS")) defineConstant("NS", 100);
+    if (!exists("TAMANOS")) defineConstant("TAMANOS", "");   // optional: file with the size of each generation produced (one line per tick)
     if (!exists("SEED")) defineConstant("SEED", 1);
     if (!exists("OUT")) defineConstant("OUT", "genoma_trees");
     if (!exists("LOG")) defineConstant("LOG", "primos_individuos.tsv");
@@ -90,6 +91,8 @@ function (void)emparejar(void) {
     defineGlobal("PAREJAS_PRIMOS", 0.0);
 }
 1: early() {
+    // size trajectory (realistic scenario): the offspring produced in tick t are TAMANOS line t; N1 is then the founders
+    if (TAMANOS != "") p1.setSubpopulationSize(asInteger(readFile(TAMANOS)[sim.cycle - 1]));
     emparejar();
 }
 mateChoice(p1) {

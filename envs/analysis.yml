@@ -1,0 +1,11 @@
+# Environment for calling ROH on the simulated array (PLINK, RZooRoH) and for the kinship classifier.
+# The Python analysis scripts run in envs/simulaciones.yml. R packages are installed from CRAN at the versions used in
+# the article (see README, Installation).
+name: roh-analysis
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - plink=1.90
+  - r-base=4.4.2
+  - r-remotes

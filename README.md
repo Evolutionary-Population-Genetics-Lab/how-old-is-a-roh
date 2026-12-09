@@ -77,7 +77,11 @@ subset of sites with frequency 0.05–0.95 in the sample and at least 5 kb apart
 | [`mapas/mask_grch38.tsv`](mapas/mask_grch38.tsv) | Masked regions: centromeres, heterochromatin and short arms of the acrocentrics (UCSC cytoBand, GRCh38) |
 | [`src/mask.py`](src/mask.py) … [`src/bottleneck_growth.py`](src/bottleneck_growth.py) | Analyses behind the numbers of the article (see [Analysis](#analysis)) |
 | [`src/theory.py`](src/theory.py) | Pedigree chain and drift-only coalescent: distribution of the age $T$, expected number of ROH per length class, age given length |
-| [`envs/simulaciones.yml`](envs/simulaciones.yml) | Conda environment; exact versions in [`envs/simulaciones.versiones.tsv`](envs/simulaciones.versiones.tsv) |
+| [`src/call_roh_array.sh`](src/call_roh_array.sh), [`src/rzooroh_array.R`](src/rzooroh_array.R) | Calls ROH with PLINK and RZooRoH on the simulated SNP array of chromosome 1 |
+| [`src/plink_array.py`](src/plink_array.py), [`src/rzooroh_age.py`](src/rzooroh_age.py) | Compare the PLINK and RZooRoH calls with the true ROH and their ages |
+| [`src/kinship_classifier_data.py`](src/kinship_classifier_data.py), [`src/kinship_classifier.R`](src/kinship_classifier.R) | Classifier of parental relatedness trained on single unions, applied to the simulated individuals |
+| [`envs/simulaciones.yml`](envs/simulaciones.yml) | Conda environment for the simulations and the Python analyses; exact versions in [`envs/simulaciones.versiones.tsv`](envs/simulaciones.versiones.tsv) |
+| [`envs/analysis.yml`](envs/analysis.yml) | Conda environment for PLINK, RZooRoH and the classifier; exact versions in [`envs/analysis.versions.tsv`](envs/analysis.versions.tsv) |
 
 The simulation files (SLiM models, `construir_mapas.py`, `procesar_trees.py`) keep some Spanish file names,
 parameter names and output column labels; the analysis scripts are in English.
@@ -94,6 +98,16 @@ conda activate simulaciones
 ```
 
 Main versions: SLiM 5.2, msprime 1.4.2, pyslim 1.1.1, tskit 1.0.4 and Python 3.12.
+
+Calling ROH on the simulated array and the kinship classifier need PLINK 1.90 and R 4.4.2 with RZooRoH 0.4.3,
+ibdsim2 2.3.3, pedtools 2.12.0 and ranger 0.18.0:
+
+```bash
+conda env create -f envs/analysis.yml
+conda activate roh-analysis
+Rscript -e 'for (p in c("RZooRoH:0.4.3", "pedtools:2.12.0", "ibdsim2:2.3.3", "ranger:0.18.0")) {
+  x <- strsplit(p, ":")[[1]]; remotes::install_version(x[1], x[2], repos = "https://cloud.r-project.org") }'
+```
 
 ## Recombination maps
 
@@ -256,8 +270,26 @@ Run from the repository root, in this order. Outputs go to `results/` (set `RESU
 | 6 | `bootstrap_intervals.py` | Steps 2 and 3 | `results/tables/bootstrap_intervals.tsv`, `agreement_theory.tsv` | Bootstrap intervals of the ratios between scenarios and agreement with the chain (Results) |
 | 7 | `bottleneck_growth.py` | Step 1 (scenarios 7 and 8) | `results/tables/bottleneck_*.tsv` | Scenarios 7 and 8 (Results, Supplementary Table S4) |
 
-`mask.py` and `theory.py` are modules used by the other scripts. The detection of ROH from the VCF files is not
-included; the methods and parameters are given in Supplementary Text S1 and Table S1 of the article.
+`mask.py` and `theory.py` are modules used by the other scripts.
+
+### Simulated SNP array (chromosome 1)
+
+Each chromosome-1 output folder must be named `chr1_<scenario>_s<replicate>` (scenario names as above, main design
+and scenarios 7 and 8) and placed in `simulations/` (set `SIMULATIONS` to change it), or given as arguments. The
+analyses use the map `mapas/chr1_decode2019_promedio_sexos.tsv`.
+
+| Step | Script | Environment | Output | Reproduces |
+|---|---|---|---|---|
+| 8 | `bash src/call_roh_array.sh DIR` (one call per simulation; `GENS="10 20 30"` to call only some generations) | `roh-analysis` | `DIR/calls/plink.tsv`, `DIR/calls/rzooroh.tsv` | PLINK (one heterozygote allowed per window) and RZooRoH (10 HBD classes) on the array |
+| 9 | `plink_array.py` | `simulaciones` | `results/tables/plink_array_*.tsv` | PLINK against the truth: spectrum, F_ROH and age by length (Results, Supplementary Figure S2, Table 2 and Supplementary Table S5) |
+| 10 | `rzooroh_age.py` | `simulaciones` | `results/tables/rzooroh_age_*.tsv`, `results/figures/FigureS3_RZooRoH_age.*` | Age implied by the RZooRoH class against the true age (Supplementary Figure S3) |
+
+### Kinship classifier (whole genome)
+
+| Step | Script | Environment | Output | Reproduces |
+|---|---|---|---|---|
+| 11 | `kinship_classifier_data.py` | `simulaciones` | `results/tables/kinship_classifier_individuals.tsv` | ROH > 4 cM of every simulated individual and the relationship of its parents |
+| 12 | `Rscript src/kinship_classifier.R` | `roh-analysis` | `results/tables/kinship_classifier_*.tsv` | Classifier trained on 10,000 pedigrees simulated with ibdsim2, applied to the simulated individuals (Supplementary Table S6) |
 
 ## Citation
 

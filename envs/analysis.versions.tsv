@@ -1,0 +1,7 @@
+package	version	source
+plink	1.90	bioconda
+r-base	4.4.2	conda-forge
+RZooRoH	0.4.3	CRAN
+ibdsim2	2.3.3	CRAN
+pedtools	2.12.0	CRAN
+ranger	0.18.0	CRAN
